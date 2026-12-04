@@ -92,7 +92,7 @@ performance HUD, portrait and landscape.
 - **sp00nz**, for the xboxrecomp toolkit (MIT): the lifter and the reimplemented Xbox
   hardware and kernel.
 - **Bungie and Microsoft**, for Halo 2.
-- The iPad port (Metal renderer, MetalFX, touch controls, launcher, HUD, controller and
+- IGVartolu/IGGhost (CLaude) for the Port (Metal renderer, MetalFX, touch controls, launcher, HUD, controller and
   external-display support): this repository.
 
 ## License
