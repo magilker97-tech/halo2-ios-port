@@ -1,0 +1,97 @@
+# Phase 3 of the iPad port. One run does three checks and keeps going past
+# failures, so each push tells us as much as possible (macOS minutes count 10x):
+#   1. mac-link   the whole program linked for macOS, runner's own chip (missing symbols)
+#   2. ios-build  the iPad app built for iOS arm64 (iOS SDK differences)
+#   3. ipa        Halo2Recomp.app packaged as an unsigned .ipa for Sideloadly
+# Everything lands in one file, phase3-report.txt (artifact "phase3-report").
+# Runs on an Intel Mac: Apple Silicon runners sat queued for capacity until the
+# job was dropped. The iPad app is still arm64. Set the repository variable
+# IPAD_RUNNER=macos-latest to go back.
+# PRIVATE repository only: the lifted code comes from your own disc.
+name: ipad
+
+on:
+  push:
+    branches: [ios-port]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+jobs:
+  ipad:
+    runs-on: ${{ vars.IPAD_RUNNER || 'macos-15-intel' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        run: |
+          brew install ninja sdl2 pkg-config
+          git clone --depth 1 --branch v1.7.0 https://github.com/DLTcollab/sse2neon.git "$RUNNER_TEMP/sse2neon"
+          git clone --depth 1 --branch release-2.30.9 https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/SDL2"
+          echo "BUILD_ID=$(git rev-parse --short HEAD)-run${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+
+      - name: "Check 1: mac-link"
+        continue-on-error: true
+        env:
+          NINJA_STATUS: "[%f/%t] "
+        run: |
+          set +e -o pipefail
+          { cmake -S ios -B build-mac -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
+              -DSSE2NEON_DIR="$RUNNER_TEMP/sse2neon" -DH2_PORT_BUILD_ID="$BUILD_ID" \
+            && cmake --build build-mac -- -k 0; } 2>&1 | tee mac-link.log
+          rc=$?; echo "RESULT: $([ $rc = 0 ] && echo PASS || echo FAIL)" | tee -a mac-link.log; exit $rc
+
+      - name: "Check 2: ios-build"
+        continue-on-error: true
+        env:
+          NINJA_STATUS: "[%f/%t] "
+        run: |
+          set +e -o pipefail
+          { cmake -S ios -B build-ios -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+              -DSSE2NEON_DIR="$RUNNER_TEMP/sse2neon" -DSDL2_SOURCE_DIR="$RUNNER_TEMP/SDL2" \
+              -DH2_PORT_BUILD_ID="$BUILD_ID" \
+            && cmake --build build-ios -- -k 0; } 2>&1 | tee ios-build.log
+          rc=$?; echo "RESULT: $([ $rc = 0 ] && echo PASS || echo FAIL)" | tee -a ios-build.log; exit $rc
+
+      - name: "Check 3: ipa"
+        continue-on-error: true
+        run: |
+          {
+            app=$(find build-ios -maxdepth 2 -name 'Halo2Recomp.app' -type d | head -1)
+            if [ -z "$app" ] || [ ! -f "$app/Halo2Recomp" ]; then
+              echo "no linked Halo2Recomp.app (check 2 failed)"; echo "RESULT: FAIL"; exit 1
+            fi
+            plutil -lint "$app/Info.plist" || { echo "RESULT: FAIL"; exit 1; }
+            for r in AppIcon60x60@2x.png AppIcon76x76@2x.png AppIcon83.5x83.5@2x.png LauncherIcon.png; do
+              [ -f "$app/$r" ] || { echo "missing $r in the app"; echo "RESULT: FAIL"; exit 1; }
+            done
+            file "$app/Halo2Recomp" | tee /dev/stderr | grep -q arm64 || { echo "not arm64"; echo "RESULT: FAIL"; exit 1; }
+            mkdir -p ipa/Payload && cp -R "$app" ipa/Payload/
+            (cd ipa && zip -qry "../Halo2Recomp-$BUILD_ID.ipa" Payload)
+            ls -la "Halo2Recomp-$BUILD_ID.ipa"
+            echo "RESULT: PASS"
+          } 2>&1 | tee ipa.log
+          grep -q 'RESULT: PASS' ipa.log
+
+      - name: Report
+        if: always()
+        run: |
+          bash ios/ci/report.sh phase3-report.txt mac-link=mac-link.log ios-build=ios-build.log ipa=ipa.log
+          sed -n '1,12p' phase3-report.txt >> "$GITHUB_STEP_SUMMARY"
+          sed -n '1,12p' phase3-report.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase3-report
+          path: phase3-report.txt
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ipa
+          path: Halo2Recomp-*.ipa
+          if-no-files-found: ignore
+          retention-days: 14
