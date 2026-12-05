@@ -41,25 +41,54 @@ from it on your machine.
 
 | Setting | Result |
 |---|---|
-| 1280 × 960 (2×), 60 fps, MetalFX, 4× textures | 60 fps most of the time; GPU about 12–13 ms per frame; 44–55 fps in big fights |
+| 960 × 720 (1.5×, default since build 24), 60 fps, MetalFX, 4× textures | steady 59–60 fps in the campaign (Old Mombasa) |
+| 1280 × 960 (2×) | 60 fps most of the time, 44–55 fps in big fights, but the iPad gets hot |
 | Memory | about 0.55 GB for the app, 0.45 GB GPU memory |
-| Texture cache | about 200–350 MB, no evictions in normal play |
-| Campaign | Played from the main menu through The Armory, Cairo Station and Outskirts |
+| Campaign | Played from the main menu through The Armory, Cairo Station, Outskirts and Old Mombasa |
 
-Overall: **stable**, smooth gameplay on the A20 Pro.
+Overall: **stable**, smooth gameplay on the A20 Pro. Heat is the main thing being worked on.
 
 ## Known issues
 
-- **Shadows:** shadows that read the depth buffer aren't drawn yet (skipped). Build 14 changes
-  how texture borders are handled, which should remove the boxes that showed around
-  characters' shadows and lights. That isn't confirmed on the iPad yet.
+- **Heat:** long sessions still warm the iPad. Builds 23–25 cut GPU work and memory traffic;
+  results from longer play sessions are still being collected. "Cool & battery" (640 × 480,
+  30 fps) runs coolest.
+- **Shadows:** shadows that read the depth buffer aren't drawn yet (skipped).
+- **Widescreen:** markers over people and objects may sit a little towards the middle,
+  cutscenes show the wider view without black bars, and water at the far edges may show bands.
+  Turn widescreen off for the original 4:3.
+- **Cutscene overlay:** a purple overlay with a hard edge was seen in one cutscene. Build 21
+  added window clipping, the likely fix; not confirmed yet.
 - **Textures:** some effects and textures can still look wrong.
 - **Green flicker** on the Microsoft logo screen at startup.
-- **Heat:** the iPad gets warm at 2× and higher; the "Cool & battery" style (640 × 480, 30
-  fps) runs coolest. Build 15 reduces idle CPU wake-ups.
-- **External display:** shows the game on the monitor, but this isn't fully tested.
+- **External display:** works, but isn't fully tested.
+- **Sideloading:** with a free Apple ID the app stops opening after 7 days; install it again
+  to renew.
 
 ## Changelog
+
+**Build 25**: fewer GPU passes: whole-screen clears are done by the next drawing pass instead
+of a pass of their own. Cached map copies left behind by earlier sessions are deleted at
+startup (one test device got about 28 GB of storage back). The log shows the iOS heat
+level every 5 seconds.
+
+**Build 24**: new default resolution 960 × 720 (1.5×): 44% fewer pixels than 2×, still
+upscaled to the full screen by MetalFX. 2× stays available, marked "hot"; the higher
+resolutions are gone.
+
+**Build 23**: less GPU memory traffic: depth and stencil aren't loaded or stored while they
+hold only their clear value. Fewer CPU spikes: the pipeline cache saves every 2 minutes
+instead of every 30 seconds.
+
+**Build 22**: less stutter on iPhone (new quality styles, small buffers drawn at their own
+size, a texture cache three times bigger). Widescreen mode, a controller vibration switch and
+LiveContainer support. Fixes for the active camouflage, water and glass effects.
+
+**Build 21**: fixes a crash when saving the pipeline cache. Effects are limited to their
+screen area (window clipping). Faster cutscenes: reflection maps are copied only when they
+change.
+
+**Build 16–20**: iPhone support and stability work.
 
 **Build 15**: less heat. Idle waits back off to 1 ms instead of 0.2 ms (thousands fewer CPU
 wake-ups a second). Touches and the on-screen controls redraw at most every 16 ms. The unused
